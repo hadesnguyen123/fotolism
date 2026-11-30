@@ -984,8 +984,10 @@ export default function ReviewScreen() {
                 </main>
             )}
 
-            {/* ── Bottom Bar: Nút Tiếp Tục / Hoàn Thành ── */}
-            {(Boolean(qrDataUrl) || Boolean(syncError)) && (
+            {/* ── Bottom Bar: Photobooth chỉ hiện nút "Kết thúc" sau khi đã ấn In ảnh; Selfbooth hiện khi có QR/lỗi ── */}
+            {(isSelfboothMode
+                ? Boolean(qrDataUrl) || Boolean(syncError)
+                : Boolean(session?.hasPrinted)) && (
                 <footer
                     className="kiosk-bottom-nav-bar review-bottom-bar-pastel animate-pop"
                     style={{ justifyContent: 'flex-end' }}
@@ -998,14 +1000,14 @@ export default function ReviewScreen() {
                         title={
                             isSyncingMedia
                                 ? 'Đang hoàn tất lưu ảnh ngầm...'
-                                : 'Tiếp tục'
+                                : 'Kết thúc'
                         }
-                        aria-label="Tiếp tục"
+                        aria-label="Kết thúc"
                         style={{ margin: '0 0 0 auto' }}
                     >
                         {isSyncingMedia
                             ? 'Đang lưu ảnh ngầm...'
-                            : `Tiếp tục (${countdownToIdle}s)`}
+                            : `Kết thúc (${countdownToIdle}s)`}
                     </button>
                 </footer>
             )}

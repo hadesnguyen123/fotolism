@@ -18,7 +18,7 @@ export default function PhotoboothCountdownBadge() {
         screen === 'capture'
 
     const [secondsLeft, setSecondsLeft] = useState<number>(() => {
-        if (!photoboothSessionEndTime) return 150
+        if (!photoboothSessionEndTime) return 210
         return Math.max(
             0,
             Math.ceil((photoboothSessionEndTime - Date.now()) / 1000)
@@ -43,7 +43,7 @@ export default function PhotoboothCountdownBadge() {
                 hasTimedOutRef.current = true
                 clearInterval(timer)
 
-                // Hết 2 phút 30 giây ở màn capture: Tự động chuyển tiếp luồng (chờ AI enhance hoàn tất)
+                // Hết 3 phút 30 giây ở màn capture: Tự động chuyển tiếp luồng (chờ AI enhance hoàn tất)
                 if (useAppStore.getState().screen === 'capture') {
                     window.dispatchEvent(
                         new CustomEvent('fotolism:photobooth-capture-timeout')
@@ -61,7 +61,7 @@ export default function PhotoboothCountdownBadge() {
         setSessionPhotos,
     ])
 
-    // Giao diện Photobooth đã hiển thị đồng hồ 02:30s trực tiếp trong .timer-shell ở màn capture (camera-booth)
+    // Giao diện Photobooth đã hiển thị đồng hồ 03:30s trực tiếp trong .timer-shell ở màn capture (camera-booth)
     void secondsLeft
     return null
 }

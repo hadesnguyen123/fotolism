@@ -102,8 +102,7 @@ export default function App() {
         return <OverheadScreen />
     }
 
-    const isSelfboothFixed916 =
-        captureMode === 'selfbooth' && screen !== 'admin'
+    const isSelfboothFixed916 = captureMode === 'selfbooth'
 
     const appContent = (
         <div

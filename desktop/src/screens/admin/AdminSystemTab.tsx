@@ -12,6 +12,7 @@ import {
     EyeOff,
     Server,
     RefreshCw,
+    KeyRound,
 } from 'lucide-react'
 import { useAppStore } from '../../store/appStore'
 import { fotolismApi, isBrowser } from '../../lib/api'
@@ -19,6 +20,7 @@ import {
     DEFAULT_STAFF_PAYMENT_PIN,
     ENV_CMS_URL,
 } from '../../lib/constants'
+import NumericKeypadModal from '../../components/NumericKeypadModal'
 
 interface AdminSystemTabProps {
     isNetworkOnline: boolean
@@ -46,6 +48,11 @@ export const AdminSystemTab: React.FC<AdminSystemTabProps> = ({
         useState<boolean>(true)
     const [showToken, setShowToken] = useState<boolean>(false)
     const [showStaffPin, setShowStaffPin] = useState<boolean>(false)
+    const [isStaffPinKeypadOpen, setIsStaffPinKeypadOpen] =
+        useState<boolean>(false)
+    const [staffPinKeypadError, setStaffPinKeypadError] = useState<
+        string | null
+    >(null)
     const [staffPinInput, setStaffPinInput] = useState<string>(
         () => eventConfig.staffPaymentPin || DEFAULT_STAFF_PAYMENT_PIN
     )
@@ -54,16 +61,23 @@ export const AdminSystemTab: React.FC<AdminSystemTabProps> = ({
     >(null)
     const [heartbeatInterval, setHeartbeatInterval] = useState<number>(30)
 
-    const handleSaveStaffPaymentPin = () => {
-        const cleaned = staffPinInput.replace(/\D/g, '').slice(0, 8)
+    const saveStaffPaymentPinValue = (rawValue: string): boolean => {
+        const cleaned = rawValue.replace(/\D/g, '').slice(0, 8)
         if (cleaned.length < 4) {
             setStaffPinSavedNotice('Mã PIN phải gồm từ 4 đến 8 chữ số.')
-            return
+            setStaffPinKeypadError('Mã PIN phải gồm từ 4 đến 8 chữ số.')
+            return false
         }
         setStaffPinInput(cleaned)
         setEventConfig({ staffPaymentPin: cleaned })
+        setStaffPinKeypadError(null)
         setStaffPinSavedNotice('Đã lưu mã PIN nhân viên thành công.')
         setTimeout(() => setStaffPinSavedNotice(null), 3000)
+        return true
+    }
+
+    const handleSaveStaffPaymentPin = () => {
+        saveStaffPaymentPinValue(staffPinInput)
     }
 
     // Cloudflare R2 Upload Worker State
@@ -163,6 +177,10 @@ export const AdminSystemTab: React.FC<AdminSystemTabProps> = ({
                             inputMode="numeric"
                             maxLength={8}
                             value={staffPinInput}
+                            onClick={() => {
+                                setStaffPinKeypadError(null)
+                                setIsStaffPinKeypadOpen(true)
+                            }}
                             onChange={(e) =>
                                 setStaffPinInput(
                                     e.target.value.replace(/\D/g, '').slice(0, 8)
@@ -175,6 +193,7 @@ export const AdminSystemTab: React.FC<AdminSystemTabProps> = ({
                                 paddingRight: '44px',
                                 letterSpacing: showStaffPin ? '2px' : '4px',
                                 fontWeight: 700,
+                                cursor: 'pointer',
                             }}
                         />
                         <button
@@ -204,10 +223,28 @@ export const AdminSystemTab: React.FC<AdminSystemTabProps> = ({
                     <button
                         type="button"
                         className="btn-touch-primary"
-                        onClick={handleSaveStaffPaymentPin}
-                        style={{ minWidth: '140px' }}
+                        onClick={() => {
+                            setStaffPinKeypadError(null)
+                            setIsStaffPinKeypadOpen(true)
+                        }}
+                        style={{
+                            minWidth: '160px',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: '8px',
+                        }}
                     >
-                        Lưu mã PIN
+                        <KeyRound size={18} />
+                        <span>Bàn phím số</span>
+                    </button>
+                    <button
+                        type="button"
+                        className="btn-touch-outline"
+                        onClick={handleSaveStaffPaymentPin}
+                        style={{ minWidth: '120px' }}
+                    >
+                        Lưu
                     </button>
                     <button
                         type="button"
@@ -687,6 +724,27 @@ export const AdminSystemTab: React.FC<AdminSystemTabProps> = ({
                 </div>
             </div>
 
+            <NumericKeypadModal
+                isOpen={isStaffPinKeypadOpen}
+                title="Đổi Mã PIN Nhân Viên"
+                subtitle="Nhập mã PIN mới gồm 4–8 chữ số cho màn hình thanh toán"
+                placeholder="NHẬP MÃ PIN MỚI..."
+                submitText="Lưu mã PIN"
+                maxLength={8}
+                mask={false}
+                disableAutoSubmit={true}
+                initialValue={staffPinInput}
+                errorMessage={staffPinKeypadError}
+                onClose={() => {
+                    setIsStaffPinKeypadOpen(false)
+                    setStaffPinKeypadError(null)
+                }}
+                onSubmit={(code) => {
+                    if (saveStaffPaymentPinValue(code)) {
+                        setIsStaffPinKeypadOpen(false)
+                    }
+                }}
+            />
         </div>
     )
 }

@@ -70,7 +70,7 @@ export function buildGalleryUrl(
 }
 
 /**
- * Xác định thời lượng gói chụp (phút: 5, 7, 10 cho Selfbooth; Photobooth cố định 2.5 phút = 2p30s)
+ * Xác định thời lượng gói chụp (phút: 5, 7, 10 cho Selfbooth; Photobooth cố định 3.5 phút = 3p30s)
  */
 export function resolveTicketDurationMinutes(input?: {
     duration_minutes?: number | null
@@ -82,7 +82,7 @@ export function resolveTicketDurationMinutes(input?: {
     service_type?: string | null
 } | null): number {
     if (!input) return 5
-    if (input.service_type === 'photobooth') return 2.5
+    if (input.service_type === 'photobooth') return 3.5
 
     if (
         typeof input.duration_minutes === 'number' &&
@@ -129,7 +129,7 @@ export function resolveTicketDurationSeconds(input?: {
     amount?: number | null
     service_type?: string | null
 } | null): number {
-    if (input?.service_type === 'photobooth') return 150
+    if (input?.service_type === 'photobooth') return 210
     if (
         input &&
         typeof input.duration_seconds === 'number' &&

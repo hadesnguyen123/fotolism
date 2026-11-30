@@ -572,7 +572,7 @@ export default function CaptureScreen() {
 
     const finishSelfboothRef = useRef<() => void>(() => {})
 
-    // Tự động kích hoạt phiên Selfbooth (theo gói 5p/7p/10p) hoặc đồng hồ Photobooth (cố định 2p30s)
+    // Tự động kích hoạt phiên Selfbooth (theo gói 5p/7p/10p) hoặc đồng hồ Photobooth (cố định 3p30s)
     useEffect(() => {
         if (isSelfboothMode) {
             setIsSelfboothRunning(true)
@@ -1079,7 +1079,7 @@ export default function CaptureScreen() {
                 }
             }
 
-            // Khi hết giờ 2p30s hoặc còn ô chưa chụp: giữ nguyên vị trí các ô đã chụp,
+            // Khi hết giờ 3p30s hoặc còn ô chưa chụp: giữ nguyên vị trí các ô đã chụp,
             // chèn ảnh backup có logo Fotolism đúng tỉ lệ khung (2x6 4, 4x6 4, 4x6 9) vào mọi ô trống
             if (allowPartial) {
                 const copyTs = Date.now()

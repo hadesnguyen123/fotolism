@@ -31,6 +31,8 @@ export interface NumericKeypadModalProps {
     successMessage?: string | null
     /** Giá trị ban đầu (tùy chọn) */
     initialValue?: string
+    /** Tắt tự động submit khi gõ `1234` (dùng khi đổi mã PIN trong Admin) */
+    disableAutoSubmit?: boolean
     /** Callback khi bấm đóng modal */
     onClose: () => void
     /** Callback khi submit mã số */
@@ -52,6 +54,7 @@ export default function NumericKeypadModal({
     errorMessage = null,
     successMessage = null,
     initialValue = '',
+    disableAutoSubmit = false,
     onClose,
     onSubmit,
 }: NumericKeypadModalProps) {
@@ -70,13 +73,13 @@ export default function NumericKeypadModal({
             if (isLoading || successMessage) return
             setValue((prev) => {
                 const next = prev.length < maxLength ? prev + digit : prev
-                if (!mask && next === '1234') {
+                if (!mask && !disableAutoSubmit && next === '1234') {
                     setTimeout(() => onSubmit('1234'), 50)
                 }
                 return next
             })
         },
-        [isLoading, successMessage, maxLength, mask, onSubmit]
+        [isLoading, successMessage, maxLength, mask, disableAutoSubmit, onSubmit]
     )
 
     // Xóa 1 chữ số cuối

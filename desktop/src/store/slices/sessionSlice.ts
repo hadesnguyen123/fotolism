@@ -74,7 +74,7 @@ export interface SessionSlice {
         packageName?: string | null
     }) => void
 
-    // Photobooth Session Timer (luôn cố định 2 phút 30 giây = 150s)
+    // Photobooth Session Timer (luôn cố định 3 phút 30 giây = 210s)
     photoboothSessionEndTime: number | null
     startPhotoboothSessionTimer: () => void
     clearPhotoboothSessionTimer: () => void
@@ -136,7 +136,7 @@ export const createSessionSlice: StateCreator<
         })),
 
     startPhotoboothSessionTimer: () =>
-        set({ photoboothSessionEndTime: Date.now() + 150 * 1000 }),
+        set({ photoboothSessionEndTime: Date.now() + 210 * 1000 }),
     clearPhotoboothSessionTimer: () => set({ photoboothSessionEndTime: null }),
 
     startNewSession: (customSessionId?: string) => {

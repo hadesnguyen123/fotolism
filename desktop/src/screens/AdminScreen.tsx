@@ -48,8 +48,8 @@ export const AdminScreen: React.FC = () => {
     const [pinCode, setPinCode] = useState<string>('')
     const [pinError, setPinError] = useState<boolean>(false)
 
-    // Navigation Tabs
-    const [activeTab, setActiveTab] = useState<AdminTab>('overview')
+    // Navigation Tabs (mặc định mở tab Thiết bị -> Máy ảnh để kiểm tra camera ngay)
+    const [activeTab, setActiveTab] = useState<AdminTab>('hardware')
     const [hardwareSubTab, setHardwareSubTab] =
         useState<HardwareSubTab>('camera')
 
@@ -533,10 +533,7 @@ export const AdminScreen: React.FC = () => {
                         <Lock size={36} strokeWidth={2.4} />
                     </div>
 
-                    <h2 className="pin-pad-title">Xác Thực Quản Trị Viên</h2>
-                    <p className="pin-pad-sub">
-                        Nhập mã PIN 6 chữ số để mở khóa Local Admin
-                    </p>
+                    <h2 className="pin-pad-title">Xác thực Admin</h2>
 
                     <div
                         className={`pin-display ${pinError ? 'pin-shake' : ''}`}
@@ -639,15 +636,6 @@ export const AdminScreen: React.FC = () => {
                                   : 'Cần kiểm tra'}
                         </span>
                     </div>
-
-                    <button
-                        className="header-cta-btn"
-                        onClick={() => setScreen('select-layout')}
-                        title="Vào chụp ảnh thử nghiệm quy trình"
-                    >
-                        <Camera size={20} strokeWidth={2.2} />
-                        <span>Chế độ Chụp Test</span>
-                    </button>
 
                     <button
                         className="header-exit-btn"
