@@ -420,6 +420,7 @@ export default function ProcessingScreen() {
                         const expectedPhotos = sourcePhotos.length
                         const readinessDeadline = Date.now() + 20000
                         let cmsReady = false
+                        let lastCheckSummary = 'no response'
 
                         while (Date.now() < readinessDeadline) {
                             if (!isMountedRef.current) return
@@ -440,6 +441,14 @@ export default function ProcessingScreen() {
                                     )
                                         ? checkData.photos.length
                                         : 0
+                                    const finalCount = Array.isArray(
+                                        checkData?.finalPhotos
+                                    )
+                                        ? checkData.finalPhotos.length
+                                        : checkData?.finalPhoto
+                                          ? 1
+                                          : 0
+                                    lastCheckSummary = `originals=${returnedCount}/${expectedPhotos}, finals=${finalCount}, pending=${checkData?.syncStatus?.pending ?? '?'}, isComplete=${String(checkData?.syncStatus?.isComplete)}`
                                     if (
                                         checkData?.success === true &&
                                         returnedCount >= expectedPhotos &&
@@ -448,19 +457,29 @@ export default function ProcessingScreen() {
                                         cmsReady = true
                                         break
                                     }
+                                } else {
+                                    lastCheckSummary = `HTTP ${checkRes.status}`
                                 }
                             } catch (verifyErr) {
+                                lastCheckSummary =
+                                    verifyErr instanceof Error
+                                        ? verifyErr.message
+                                        : String(verifyErr)
                                 console.warn(
                                     '[ProcessingScreen] CMS readiness check retry:',
                                     verifyErr
                                 )
                             }
                             await new Promise((resolve) =>
-                                setTimeout(resolve, 1500)
+                                setTimeout(resolve, 1200)
                             )
                         }
 
                         if (!cmsReady) {
+                            console.error(
+                                `[ProcessingScreen] CMS readiness gate timed out (${lastCheckSummary})`,
+                                { sessionId, galleryToken }
+                            )
                             throw new Error(
                                 'Kho ảnh Cloud đang hoàn tất đồng bộ. Vui lòng bấm Thử lại để nhận mã QR.'
                             )

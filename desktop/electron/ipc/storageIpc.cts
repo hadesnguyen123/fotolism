@@ -390,13 +390,19 @@ export function registerStorageIpc(): void {
 
             if (!seenTaskIds.has(file.imageId)) {
                 seenTaskIds.add(file.imageId)
-                // Bỏ qua nếu ảnh này đã được đẩy xong hoặc đang đẩy lên R2 trong lúc chụp (tránh nhân đôi ảnh Selfbooth)
+                const stat = fs.statSync(file.filePath)
+                const isFinalUpdated =
+                    Boolean(file.isFinal) &&
+                    existingMain?.status === 'UPLOADED' &&
+                    (existingMain.size_bytes !== stat.size ||
+                        existingMain.file_path !== file.filePath)
+                // Bỏ qua nếu ảnh này đã được đẩy xong hoặc đang đẩy lên R2 trong lúc chụp (trừ khi ảnh Final vừa kết xuất lại)
                 const alreadyHandled =
                     existingMain &&
+                    !isFinalUpdated &&
                     (existingMain.status === 'UPLOADED' ||
                         existingMain.status === 'UPLOADING')
                 if (!alreadyHandled) {
-                    const stat = fs.statSync(file.filePath)
                     validFiles.push({ ...file, targetName, uploadType })
                     const prefetched =
                         prefetchedMap?.get(`${uploadType}:${targetName}`) ||
@@ -510,16 +516,33 @@ export function registerStorageIpc(): void {
                     total_slots: validFiles.length,
                     payment_status: 'PAID',
                     print_copies: 1,
+                    customer_name: customerName,
+                    session_type: sessionType,
                 })
             } catch {
                 existingSession = SessionDB.getSession(sessionId)
             }
+        } else if (
+            (customerName && !existingSession.customer_name) ||
+            (sessionType && !existingSession.session_type)
+        ) {
+            try {
+                SessionDB.updateSession(sessionId, {
+                    ...(customerName && !existingSession.customer_name
+                        ? { customer_name: customerName }
+                        : {}),
+                    ...(sessionType && !existingSession.session_type
+                        ? { session_type: sessionType }
+                        : {}),
+                })
+                existingSession = SessionDB.getSession(sessionId)
+            } catch {}
         }
         const sessionDate = existingSession?.started_at || new Date().toISOString()
 
         // 2. Chia batch tối đa 50 file/lượt xin Presigned PUT URLs (chỉ cho những file chưa có URL pre-fetch)
         const effectiveCms = cmsUrl || r2UploadWorker.getCmsUrl()
-        let cmsFolderKey: string | undefined
+        let cmsFolderKey: string | undefined = existingSession?.r2_folder_key
         const URL_BATCH_SIZE = 50
         for (let i = 0; i < filesPayload.length; i += URL_BATCH_SIZE) {
             const batchFiles = filesPayload.slice(i, i + URL_BATCH_SIZE)
@@ -530,9 +553,10 @@ export function registerStorageIpc(): void {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         sessionId,
-                        customerName,
-                        sessionType,
+                        customerName: customerName || existingSession?.customer_name,
+                        sessionType: sessionType || existingSession?.session_type,
                         date: sessionDate,
+                        folderKey: cmsFolderKey,
                         files: batchFiles,
                     }),
                 })
@@ -540,7 +564,14 @@ export function registerStorageIpc(): void {
                 if (cmsRes.ok) {
                     const cmsData: any = await cmsRes.json()
                     if (cmsData?.success && Array.isArray(cmsData.urls)) {
-                        cmsFolderKey = cmsFolderKey || cmsData.folderKey
+                        if (!cmsFolderKey && cmsData.folderKey) {
+                            cmsFolderKey = cmsData.folderKey
+                            try {
+                                SessionDB.updateSession(sessionId, {
+                                    r2_folder_key: cmsFolderKey,
+                                })
+                            } catch {}
+                        }
                         for (const u of cmsData.urls) {
                             urlMap.set(`${u.type}:${u.fileName}`, {
                                 putUrl: u.putUrl,
@@ -579,6 +610,11 @@ export function registerStorageIpc(): void {
                 urlMap.get(`${file.uploadType}:${fileName}`) ||
                 urlMap.get(fileName)
             const stat = fs.statSync(file.filePath)
+            const fallbackSubFolder = file.isThumbnail
+                ? 'thumbnails/'
+                : file.isFinal
+                  ? 'final/'
+                  : 'originals/'
 
             tasksToInsert.push({
                 id: `task_${sessionId}_${file.imageId}`,
@@ -587,7 +623,9 @@ export function registerStorageIpc(): void {
                 file_path: file.filePath,
                 object_key:
                     urlInfo?.objectKey ||
-                    `fotolism-photos/${sessionId}/${file.isThumbnail ? 'thumbnails/' : ''}${fileName}`,
+                    (cmsFolderKey
+                        ? `${cmsFolderKey}/${fallbackSubFolder}${fileName}`
+                        : `fotolism-photos/${sessionId}/${fallbackSubFolder}${fileName}`),
                 size_bytes: stat.size,
                 is_final: file.isFinal ? 1 : 0,
                 status: 'PENDING',

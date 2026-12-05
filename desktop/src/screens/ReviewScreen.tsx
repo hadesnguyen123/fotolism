@@ -87,7 +87,7 @@ export default function ReviewScreen() {
 
     const is2x6 = (selectedTheme?.frameSize || selectedFrameSize) === '2x6'
 
-    // Link đích của mã QR: Customer Gallery trên Cloudflare R2 / CMS (https://fotolism-cms.vercel.app/gallery/<10 chữ số>)
+    // Link đích của mã QR: Customer Gallery trên Cloudflare R2 / CMS (https://fotolism.io.vn/gallery/<10 chữ số>)
     const localSessionFolder = formatLocalSessionFolder(
         session?.pinCode || session?.sessionId || subfolderName
     )

@@ -20,6 +20,9 @@ export interface SessionRecord {
     price?: number
     payment_status: 'PENDING' | 'PAID' | 'SKIPPED'
     print_copies: number
+    customer_name?: string
+    session_type?: string
+    r2_folder_key?: string
     updated_at: string
 }
 
@@ -223,6 +226,19 @@ export function getDatabase(customPath?: string): DatabaseSync {
     CREATE INDEX IF NOT EXISTS idx_upload_tasks_status ON UploadTasks(status);
   `)
 
+    // Mở rộng bảng Sessions để giữ metadata R2 xuyên suốt các lần retry nền
+    for (const colDef of [
+        'customer_name TEXT',
+        'session_type TEXT',
+        'r2_folder_key TEXT',
+    ]) {
+        try {
+            db.exec(`ALTER TABLE Sessions ADD COLUMN ${colDef};`)
+        } catch {
+            // Cột đã tồn tại
+        }
+    }
+
     dbInstance = db
     return db
 }
@@ -235,8 +251,8 @@ export const SessionDB = {
 
         const stmt = db.prepare(`
       INSERT OR REPLACE INTO Sessions (
-        id, status, started_at, completed_at, total_slots, layout_id, price, payment_status, print_copies, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        id, status, started_at, completed_at, total_slots, layout_id, price, payment_status, print_copies, customer_name, session_type, r2_folder_key, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `)
 
         stmt.run(
@@ -249,6 +265,9 @@ export const SessionDB = {
             record.price || 0,
             record.payment_status,
             record.print_copies,
+            record.customer_name || null,
+            record.session_type || null,
+            record.r2_folder_key || null,
             record.updated_at
         )
 

@@ -5,7 +5,7 @@
  */
 
 // ── 0. Service Endpoints & Timing Constants (đọc từ .env, không fallback URL cứng) ──
-/** Địa chỉ gốc Cloud CMS đọc từ biến môi trường Vite / Node */
+/** Địa chỉ gốc Cloud CMS đọc từ biến môi trường Vite / Node (dùng cho kết nối API Kiosk ↔ CMS) */
 export const ENV_CMS_URL = (
     (typeof import.meta !== 'undefined' &&
         (import.meta.env?.VITE_CMS_STAGING_URL ||
@@ -14,6 +14,9 @@ export const ENV_CMS_URL = (
         (process.env?.CMS_STAGING_URL || process.env?.CMS_URL)) ||
     ''
 ).replace(/\/$/, '')
+
+/** Domain công khai dùng riêng cho mã QR & đường dẫn Web Gallery khách hàng */
+export const GALLERY_BASE_URL = 'https://fotolism.io.vn'
 
 /** Địa chỉ gốc Canon EDSDK Persistent Daemon đọc từ biến môi trường (.env) */
 export const CANON_DAEMON_BASE_URL = (

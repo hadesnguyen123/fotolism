@@ -37,7 +37,15 @@ _DENSE_MODEL_CANDIDATES = [
     Path(__file__).resolve().parents[2] / "public" / "mediapipe" / "models" / "face_landmarker.task",
 ]
 DENSE_MODEL_PATH = next((p for p in _DENSE_MODEL_CANDIDATES if p.is_file()), _DENSE_MODEL_CANDIDATES[-1])
+_HAND_MODEL_CANDIDATES = [
+    Path(sys.executable).resolve().parent.parent / "mediapipe" / "models" / "hand_landmarker.task",
+    RESOURCE_DIR / "mediapipe" / "models" / "hand_landmarker.task",
+    Path(__file__).resolve().parents[2] / "mediapipe" / "models" / "hand_landmarker.task",
+    Path(__file__).resolve().parents[2] / "public" / "mediapipe" / "models" / "hand_landmarker.task",
+]
+HAND_MODEL_PATH = next((p for p in _HAND_MODEL_CANDIDATES if p.is_file()), _HAND_MODEL_CANDIDATES[-1])
 _dense_lock = threading.Lock()
+_hand_lock = threading.Lock()
 _dense_landmarker = None
 _dense_model_mtime = None
 
@@ -114,6 +122,7 @@ class KoreanBeautyEngine:
         self.model_path = model_path or MODEL_PATH
         self._detector_cache = threading.local()
         self._dense_cache = threading.local()
+        self._hand_cache = threading.local()
         self._mask_state = threading.local()
         self.last_timings = {}
 
@@ -234,6 +243,113 @@ class KoreanBeautyEngine:
                 exc,
             )
             return None
+
+    def detect_hand_landmarks(
+        self,
+        img_bgr: np.ndarray,
+        faces: Optional[List[Dict[str, Any]]] = None,
+        max_hands: int = 6,
+    ) -> List[np.ndarray]:
+        """Phát hiện 21 mốc bàn tay (MediaPipe HandLandmarker) theo từng vùng mặt mở rộng
+        để bắt chính xác cả bàn tay nhỏ/nghiêng áp má hoặc chống cằm trong ảnh nhóm.
+        """
+        if not HAND_MODEL_PATH.is_file():
+            return []
+        try:
+            import mediapipe as mp
+            mtime = HAND_MODEL_PATH.stat().st_mtime_ns
+            landmarker = getattr(self._hand_cache, "landmarker", None)
+            if landmarker is None or getattr(self._hand_cache, "mtime", None) != mtime:
+                with _hand_lock:
+                    options = mp.tasks.vision.HandLandmarkerOptions(
+                        base_options=mp.tasks.BaseOptions(model_asset_path=str(HAND_MODEL_PATH)),
+                        running_mode=mp.tasks.vision.RunningMode.IMAGE,
+                        num_hands=max_hands,
+                        min_hand_detection_confidence=0.22,
+                        min_hand_presence_confidence=0.22,
+                    )
+                    landmarker = mp.tasks.vision.HandLandmarker.create_from_options(options)
+                self._hand_cache.landmarker = landmarker
+                self._hand_cache.mtime = mtime
+
+            h, w = img_bgr.shape[:2]
+            regions: List[Tuple[np.ndarray, int, int]] = []
+            if faces:
+                for f in faces[:8]:
+                    bx, by, bw, bh = map(int, f["box"])
+                    pad = int(max(bw, bh) * 0.85)
+                    x0 = max(0, bx - pad)
+                    y0 = max(0, by - pad)
+                    x1 = min(w, bx + bw + pad)
+                    y1 = min(h, by + bh + pad)
+                    if x1 > x0 and y1 > y0:
+                        regions.append((img_bgr[y0:y1, x0:x1], x0, y0))
+            if not regions:
+                regions = [(img_bgr, 0, 0)]
+
+            hands: List[np.ndarray] = []
+            for region, x0, y0 in regions:
+                rh, rw = region.shape[:2]
+                scale = min(1.0, 640.0 / float(max(rh, rw)))
+                small = cv2.resize(region, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale < 1.0 else region
+                rgb = cv2.cvtColor(small, cv2.COLOR_BGR2RGB)
+                mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
+                result = landmarker.detect(mp_image)
+                sh, sw = small.shape[:2]
+                for hand_lms in getattr(result, "hand_landmarks", None) or []:
+                    pts = np.asarray(
+                        [[p.x * sw / scale + x0, p.y * sh / scale + y0] for p in hand_lms],
+                        dtype=np.float32,
+                    )
+                    if len(pts) >= 21 and np.all(np.isfinite(pts)):
+                        hands.append(pts)
+            return hands
+        except Exception as exc:
+            logger.warning("HandLandmarker failed; skipping hand occlusion guard: %s: %s", type(exc).__name__, exc)
+            return []
+
+    @staticmethod
+    def _check_hand_occlusion(
+        face_box: Tuple[float, float, float, float],
+        nose_pt: np.ndarray,
+        hands: List[np.ndarray],
+    ) -> Tuple[bool, bool]:
+        """Kiểm tra bàn tay có che/chạm vùng hàm (V-line) hoặc vùng mũi của khuôn mặt không.
+        Trả về `(jaw_occluded, nose_occluded)`.
+        """
+        if not hands:
+            return False, False
+        bx, by, bw, bh = face_box
+        nx, ny = float(nose_pt[0]), float(nose_pt[1])
+
+        jaw_x1, jaw_x2 = bx - bw * 0.14, bx + bw * 1.14
+        jaw_y1, jaw_y2 = max(by + bh * 0.25, ny - bh * 0.08), by + bh * 1.12
+
+        nose_x1, nose_x2 = nx - bw * 0.22, nx + bw * 0.22
+        nose_y1, nose_y2 = ny - bh * 0.18, ny + bh * 0.18
+
+        jaw_occ = False
+        nose_occ = False
+        for hand in hands:
+            hx1, hy1 = float(np.min(hand[:, 0])), float(np.min(hand[:, 1]))
+            hx2, hy2 = float(np.max(hand[:, 0])), float(np.max(hand[:, 1]))
+            hpad = max(6.0, max(hx2 - hx1, hy2 - hy1) * 0.10)
+
+            if np.any(
+                (hand[:, 0] >= jaw_x1 - hpad) & (hand[:, 0] <= jaw_x2 + hpad)
+                & (hand[:, 1] >= jaw_y1 - hpad) & (hand[:, 1] <= jaw_y2 + hpad)
+            ):
+                jaw_occ = True
+
+            if np.any(
+                (hand[:, 0] >= nose_x1 - hpad * 0.5) & (hand[:, 0] <= nose_x2 + hpad * 0.5)
+                & (hand[:, 1] >= nose_y1 - hpad * 0.5) & (hand[:, 1] <= nose_y2 + hpad * 0.5)
+            ):
+                nose_occ = True
+
+            if jaw_occ and nose_occ:
+                break
+        return jaw_occ, nose_occ
 
     @staticmethod
     def attach_dense_landmarks(faces, dense_landmarks):
@@ -384,7 +500,11 @@ class KoreanBeautyEngine:
         map_x, map_y = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32))
         reshape_mask = np.zeros((h, w), dtype=np.float32)
 
-        for f in faces:
+        # Phát hiện bàn tay để tự động tắt V-line / thon mũi khi tay che hoặc chạm vùng mặt
+        hands = self.detect_hand_landmarks(img_bgr, faces=faces) if (slim_face > 0.001 or slim_nose > 0.001) else []
+        occlusion_log: List[Dict[str, Any]] = []
+
+        for f_idx, f in enumerate(faces):
             bx, by, bw, bh = f["box"]
             lm = f["landmarks"]
             dense=f.get('reshape_landmarks') if pose_aware else None
@@ -394,6 +514,12 @@ class KoreanBeautyEngine:
                 lm=np.array([(dense[33]+dense[133])*.5,(dense[362]+dense[263])*.5,dense[1],dense[61],dense[291]],np.float32)
             else:dense=None
             r_eye, l_eye, nose, m_r, m_l = lm
+
+            jaw_occ, nose_occ = self._check_hand_occlusion((bx, by, bw, bh), nose, hands)
+            eff_slim_face = 0.0 if jaw_occ else slim_face
+            eff_slim_nose = 0.0 if nose_occ else slim_nose
+            if jaw_occ or nose_occ:
+                occlusion_log.append({"faceIndex": f_idx, "jawOccluded": jaw_occ, "noseOccluded": nose_occ})
 
             # 1. MẮT TO TỰ NHIÊN (4-5%)
             if big_eyes > 0.001:
@@ -425,8 +551,8 @@ class KoreanBeautyEngine:
                     map_y[y1:y2, x1:x2] = roi_y
                     reshape_mask[y1:y2, x1:x2] = np.maximum(reshape_mask[y1:y2, x1:x2], ((dist_sq < rad_sq).astype(np.float32)))
 
-            # 2. MŨI NHỎ THANH THOÁT (4-5%)
-            if slim_nose > 0.001:
+            # 2. MŨI NHỎ THANH THOÁT (4-5%) — tự động bỏ qua nếu tay che mũi
+            if eff_slim_nose > 0.001:
                 nx, ny = float(nose[0]), float(nose[1])
                 r_nx = float(bw * 0.16)
                 r_ny = float(bh * 0.14)
@@ -443,16 +569,16 @@ class KoreanBeautyEngine:
                     dist_norm = (dx / r_nx)**2 + (dy / r_ny)**2
                     in_nose = dist_norm < 1.0
 
-                    w_nose = ((1.0 - dist_norm[in_nose])**2) * slim_nose
+                    w_nose = ((1.0 - dist_norm[in_nose])**2) * eff_slim_nose
                     roi_x[in_nose] = roi_x[in_nose] + dx[in_nose] * w_nose
                     map_x[y1:y2, x1:x2] = roi_x
                     reshape_mask[y1:y2, x1:x2] = np.maximum(reshape_mask[y1:y2, x1:x2], (in_nose.astype(np.float32)))
 
-            # 3. MẶT THON GỌN V-LINE (4-5%)
-            if slim_face > 0.001 and dense is not None:
-                dense_mask=self.apply_dense_jaw_mapping(map_x,map_y,dense,slim_face)
+            # 3. MẶT THON GỌN V-LINE (4-5%) — tự động bỏ qua nếu tay che hàm/má
+            if eff_slim_face > 0.001 and dense is not None:
+                dense_mask=self.apply_dense_jaw_mapping(map_x,map_y,dense,eff_slim_face)
                 reshape_mask=np.maximum(reshape_mask,dense_mask)
-            elif slim_face > 0.001 and pose_aware:
+            elif eff_slim_face > 0.001 and pose_aware:
                 # YuNet has no chin landmark. Estimate a lower-face frame from
                 # eyes/nose/mouth and skip inconsistent or strong-yaw geometry.
                 eye_axis=(l_eye-r_eye).astype(np.float32)
@@ -493,11 +619,11 @@ class KoreanBeautyEngine:
                         hsv=cv2.cvtColor(region,cv2.COLOR_BGR2HSV)
                         skin=((ycc[...,0]>=65)&(ycc[...,1]>=130)&(ycc[...,2]>=85)&(ycc[...,2]<=138)&(hsv[...,1]<=165)).astype(np.float32)
                         skin=cv2.GaussianBlur(skin,(0,0),1.2)
-                        displacement=horizontal*weight*slim_face*skin
+                        displacement=horizontal*weight*eff_slim_face*skin
                         map_x[y1:y2,x1:x2]+=displacement*axis[0]
                         map_y[y1:y2,x1:x2]+=displacement*axis[1]
                         reshape_mask[y1:y2,x1:x2]=np.maximum(reshape_mask[y1:y2,x1:x2],weight*skin)
-            elif slim_face > 0.001:
+            elif eff_slim_face > 0.001:
                 cx = float(bx + bw / 2.0)
                 ny = float(nose[1])
                 chin_y = float(by + bh * 0.94)
@@ -522,7 +648,7 @@ class KoreanBeautyEngine:
                     in_jaw = (x_norm > 0.15) & (x_norm < 1.05) & (y_norm > 0.02) & (y_norm < 0.98)
                     t_x = np.clip((x_norm[in_jaw] - 0.15) / 0.90, 0.0, 1.0)
                     w_x = 4.0 * t_x * (1.0 - t_x)
-                    warp = w_y[in_jaw] * w_x * slim_face
+                    warp = w_y[in_jaw] * w_x * eff_slim_face
 
                     roi_x[in_jaw] = roi_x[in_jaw] + dx[in_jaw] * warp
                     map_x[y1:y2, x1:x2] = roi_x
@@ -530,6 +656,23 @@ class KoreanBeautyEngine:
                     m_jaw = np.zeros_like(roi_x)
                     m_jaw[in_jaw] = 1.0
                     reshape_mask[y1:y2, x1:x2] = np.maximum(reshape_mask[y1:y2, x1:x2], m_jaw)
+
+        self.last_timings["hands_detected"] = len(hands)
+        self.last_timings["hand_occlusion"] = occlusion_log
+        if hands:
+            # Khóa bảo vệ vùng bàn tay (không kéo cong ngón tay ở biên warp)
+            hand_mask = np.zeros((h, w), dtype=np.float32)
+            for hand in hands:
+                hull = cv2.convexHull(hand.astype(np.int32))
+                cv2.fillConvexPoly(hand_mask, hull, 1.0)
+            k_dil = max(11, int(min(h, w) * 0.015) | 1)
+            hand_mask = cv2.dilate(hand_mask, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k_dil, k_dil)))
+            hand_guard = cv2.GaussianBlur(hand_mask, (k_dil | 1, k_dil | 1), k_dil * 0.35)
+            id_x = np.arange(w, dtype=np.float32)[None, :]
+            id_y = np.arange(h, dtype=np.float32)[:, None]
+            map_x = id_x + (map_x - id_x) * (1.0 - hand_guard)
+            map_y = id_y + (map_y - id_y) * (1.0 - hand_guard)
+            reshape_mask *= (1.0 - hand_guard)
 
         if protect_glasses:
             # Edge heuristic in the spectacle belt, excluding the central eye areas.

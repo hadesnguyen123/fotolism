@@ -14,6 +14,7 @@ datas = [
     ("data/retro-chocolates-lut.json", "data"),
     ("data/snow-overlay.png", "data"),
     ("../public/mediapipe/models/face_landmarker.task", "mediapipe/models"),
+    ("../public/mediapipe/models/hand_landmarker.task", "mediapipe/models"),
 ] + mp_datas + mpl_datas
 
 binaries = [] + mp_binaries + mpl_binaries
@@ -36,6 +37,7 @@ hiddenimports = [
     "matplotlib.pyplot",
     "mediapipe",
     "mediapipe.tasks.python.vision.face_landmarker",
+    "mediapipe.tasks.python.vision.hand_landmarker",
 ] + mp_hiddenimports + mpl_hiddenimports
 
 a = Analysis(

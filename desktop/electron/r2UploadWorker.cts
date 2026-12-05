@@ -410,14 +410,17 @@ export class R2UploadWorker {
               ? 'image/png'
               : 'image/jpeg'
 
-        const sessionDate = SessionDB.getSession(task.session_id)?.started_at
+        const sessionRec = SessionDB.getSession(task.session_id)
         const res = await fetch(`${this.cmsUrl}/api/storage/upload-urls`, {
             method: 'POST',
             signal: AbortSignal.timeout(15000),
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 sessionId: task.session_id,
-                date: sessionDate,
+                customerName: sessionRec?.customer_name,
+                sessionType: sessionRec?.session_type,
+                folderKey: sessionRec?.r2_folder_key,
+                date: sessionRec?.started_at,
                 files: [
                     {
                         fileName,
@@ -450,6 +453,13 @@ export class R2UploadWorker {
         if (item.objectKey) {
             task.object_key = item.objectKey
         }
+        if (data.folderKey && !sessionRec?.r2_folder_key) {
+            try {
+                SessionDB.updateSession(task.session_id, {
+                    r2_folder_key: data.folderKey,
+                })
+            } catch {}
+        }
 
         SessionDB.setUploadTaskPresignedUrl(
             task.id,
@@ -476,6 +486,11 @@ export class R2UploadWorker {
             : task.is_final
               ? 'final'
               : 'original'
+        const derivedFolderKey =
+            task.object_key.includes('/') &&
+            !task.object_key.startsWith('fotolism-photos/')
+                ? task.object_key.split('/')[0]
+                : SessionDB.getSession(task.session_id)?.r2_folder_key
 
         const res = await fetch(`${this.cmsUrl}/api/storage/confirm`, {
             method: 'POST',
@@ -484,6 +499,7 @@ export class R2UploadWorker {
             body: JSON.stringify({
                 sessionId: task.session_id,
                 objectKey: task.object_key,
+                folderKey: derivedFolderKey,
                 fileName,
                 type: uploadType,
                 sizeBytes,

@@ -4,7 +4,7 @@
  * tạo hash định danh 10 chữ số cho Cloudflare R2 gallery và sinh link/QR tải ảnh cho khách hàng.
  */
 
-import { ENV_CMS_URL } from './constants'
+import { GALLERY_BASE_URL } from './constants'
 
 /**
  * Chuẩn hóa mã PIN hoặc sessionId về mã PIN gốc (bỏ tiền tố session_ nếu có)
@@ -29,7 +29,7 @@ export function formatLocalSessionFolder(pinOrSessionId?: string | null): string
 
 /**
  * Băm (hash) mã PIN sang chuỗi 10 chữ số cố định dùng cho link Gallery:
- * https://fotolism-cms.vercel.app/gallery/<10 chữ số>
+ * https://fotolism.io.vn/gallery/<10 chữ số>
  */
 export function hashPinTo10Digits(pinOrSessionId?: string | null): string {
     const raw = extractRawPin(pinOrSessionId)
@@ -52,11 +52,7 @@ export function hashPinTo10Digits(pinOrSessionId?: string | null): string {
 }
 
 export function resolveGalleryBaseUrl(): string {
-    const savedUrl =
-        typeof localStorage !== 'undefined'
-            ? localStorage.getItem('fotolism_cms_url')
-            : null
-    return (ENV_CMS_URL || savedUrl || '').replace(/\/$/, '')
+    return GALLERY_BASE_URL.replace(/\/$/, '')
 }
 
 export function buildGalleryUrl(
