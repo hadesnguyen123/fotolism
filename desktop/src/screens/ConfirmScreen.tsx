@@ -245,7 +245,7 @@ export default function ConfirmScreen() {
         if (eventConfig.paymentRequiredForPhotobooth) {
             setScreen('payment')
         } else {
-            setScreen('capture')
+            setScreen('capture-guide')
         }
     }
 

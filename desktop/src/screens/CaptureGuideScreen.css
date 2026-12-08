@@ -1,0 +1,161 @@
+/* ==========================================================================
+   FOTOLISM 3.0 — CAPTURE GUIDE SCREEN (BASED ON REFERENCE UI DESIGN SYSTEM)
+   - Kế thừa trực tiếp .reference-kiosk, .fotolism-stage, .header-bar-adaptive,
+     .bottom-bar-adaptive, .brush-border-brown & .nav-pill-btn từ reference.css
+   ========================================================================== */
+
+.capture-guide-viewport .capture-guide-ref-heading {
+    width: 960px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    align-items: center;
+    text-align: center;
+    flex-shrink: 0;
+}
+
+.capture-guide-viewport .capture-guide-ref-heading.is-portrait {
+    width: 920px;
+    margin: 0 auto 36px;
+}
+
+.capture-guide-viewport .capture-guide-ref-title {
+    font-family: var(--font-serif);
+    font-weight: 600;
+    font-size: 56px;
+    letter-spacing: -3.2px;
+    line-height: 1.15;
+    color: #653125;
+    width: 100%;
+}
+
+.capture-guide-viewport .capture-guide-ref-title.is-portrait {
+    font-size: 52px;
+    letter-spacing: -2.6px;
+}
+
+.capture-guide-viewport .capture-guide-ref-subtitle {
+    font-family: var(--font-sans);
+    font-weight: 400;
+    font-size: 25px;
+    line-height: 1.4;
+    color: #785c4f;
+    width: 100%;
+}
+
+.capture-guide-viewport .capture-guide-ref-subtitle.is-portrait {
+    font-size: 24px;
+}
+
+.capture-guide-viewport .capture-guide-card-ref {
+    background: #ffffff;
+    border-radius: 16px;
+    box-shadow: 0px 4px 20px -4px rgba(0, 0, 0, 0.25);
+    padding: 30px 32px;
+    display: flex;
+    align-items: flex-start;
+    gap: 22px;
+    overflow: hidden;
+}
+
+.capture-guide-viewport .capture-guide-card-ref.is-portrait {
+    width: 920px;
+    min-height: 224px;
+    padding: 28px 30px;
+}
+
+.capture-guide-viewport .capture-guide-card-icon-ref {
+    width: 60px;
+    height: 60px;
+    flex-shrink: 0;
+    border-radius: 14px;
+    background: #fdf5ed;
+    border: 1.2px solid #e5d9cf;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 2px;
+}
+
+.capture-guide-viewport .capture-guide-card-content-ref {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.capture-guide-viewport .capture-guide-card-head-ref {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.capture-guide-viewport .capture-guide-card-title-ref {
+    font-family: var(--font-sans);
+    font-weight: 600;
+    font-size: 26px;
+    letter-spacing: normal;
+    line-height: 1.25;
+    color: #653125;
+}
+
+.capture-guide-viewport .capture-guide-card-tag-ref {
+    padding: 4px 14px;
+    border-radius: 999px;
+    background: #fdf5ed;
+    border: 1.2px solid #c7ad9c;
+    color: #653125;
+    font-family: var(--font-sans);
+    font-size: 17px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.capture-guide-viewport .capture-guide-card-desc-ref {
+    font-family: var(--font-sans);
+    font-weight: 400;
+    font-size: 21px;
+    line-height: 1.45;
+    color: #785c4f;
+}
+
+.capture-guide-viewport .capture-guide-status-pill {
+    background: #f0f7f0;
+    border-radius: 12px;
+    padding: 14px 28px;
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    font-family: var(--font-sans);
+    font-weight: 600;
+    font-size: 23px;
+    line-height: 1.3;
+    color: #146e40;
+}
+
+.capture-guide-viewport.portrait-916 .capture-guide-status-pill {
+    font-size: 21px;
+    padding: 12px 20px;
+    max-width: 620px;
+}
+
+.capture-guide-viewport .capture-guide-portrait-body {
+    position: absolute;
+    left: 50%;
+    top: 230px;
+    transform: translateX(-50%);
+    width: 920px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.capture-guide-viewport .capture-guide-portrait-list {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+}

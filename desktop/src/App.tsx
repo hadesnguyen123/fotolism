@@ -15,6 +15,7 @@ import SelectLayoutScreen from './screens/SelectLayoutScreen'
 import CaptureScreen from './screens/CaptureScreen'
 import ConfirmScreen from './screens/ConfirmScreen'
 import PaymentScreen from './screens/PaymentScreen'
+import CaptureGuideScreen from './screens/CaptureGuideScreen'
 import ThemeSelectScreen from './screens/ThemeSelectScreen'
 import ReviewScreen from './screens/ReviewScreen'
 import AdminScreen from './screens/AdminScreen'
@@ -115,6 +116,7 @@ export default function App() {
             {screen === 'selfbooth-setup' && <SelfboothSetupScreen />}
             {screen === 'selfbooth-select' && <SelfboothPhotoSelectScreen />}
             {screen === 'payment' && <PaymentScreen />}
+            {screen === 'capture-guide' && <CaptureGuideScreen />}
             {screen === 'capture' && <CaptureScreen />}
             {screen === 'select-theme' && <ThemeSelectScreen />}
             {screen === 'processing' && <ProcessingScreen />}

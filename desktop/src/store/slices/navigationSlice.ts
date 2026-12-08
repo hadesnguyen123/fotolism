@@ -7,6 +7,7 @@ export type AppScreen =
     | 'select-layout'
     | 'confirm'
     | 'payment'
+    | 'capture-guide'
     | 'capture'
     | 'select-theme'
     | 'processing'

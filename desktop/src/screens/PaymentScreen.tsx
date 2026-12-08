@@ -40,7 +40,7 @@ export default function PaymentScreen() {
         setSelectedCopies,
         setSessionPayment,
         appliedCoupons: storeAppliedCoupons,
-        startPhotoboothSessionTimer,
+        clearPhotoboothSessionTimer,
     } = useAppStore()
 
     const is2x6 = selectedFrameSize === '2x6' || Boolean(selectedLayout?.strip)
@@ -300,9 +300,9 @@ export default function PaymentScreen() {
 
                     setTimeout(() => {
                         if (eventConfig.captureMode !== 'selfbooth') {
-                            startPhotoboothSessionTimer()
+                            clearPhotoboothSessionTimer()
                         }
-                        setScreen('capture')
+                        setScreen('capture-guide')
                     }, 1500)
                 }
             } catch {
@@ -322,6 +322,7 @@ export default function PaymentScreen() {
         appliedCouponCodeStr,
         discountAmount,
         setSessionPayment,
+        clearPhotoboothSessionTimer,
         setScreen,
     ])
 
@@ -346,9 +347,9 @@ export default function PaymentScreen() {
 
             setTimeout(() => {
                 if (eventConfig.captureMode !== 'selfbooth') {
-                    startPhotoboothSessionTimer()
+                    clearPhotoboothSessionTimer()
                 }
-                setScreen('capture')
+                setScreen('capture-guide')
             }, 1500)
         } else {
             setStaffPinError(true)
@@ -367,9 +368,9 @@ export default function PaymentScreen() {
         syncTicketPaymentToCms(finalAmount, 'vietqr')
         setTimeout(() => {
             if (eventConfig.captureMode !== 'selfbooth') {
-                startPhotoboothSessionTimer()
+                clearPhotoboothSessionTimer()
             }
-            setScreen('capture')
+            setScreen('capture-guide')
         }, 1000)
     }
 
