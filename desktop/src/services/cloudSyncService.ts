@@ -303,9 +303,10 @@ class CloudSyncService {
     // ──────────────────────────────────────────────────────────────────────────
 
     /**
-     * Khởi động background worker chạy ngầm định kỳ 5 giây (đảm bảo cập nhật tức thì trạng thái Khóa máy)
+     * Khởi động background worker chạy ngầm định kỳ 5 phút (giảm tải Vercel;
+     * vẫn gửi heartbeat ngay khi mở app hoặc khi kích hoạt thiết bị)
      */
-    public startWorker(intervalMs = 5000) {
+    public startWorker(intervalMs = 5 * 60 * 1000) {
         if (this.timer) return
 
         // Chạy heartbeat ngay khi khởi động; chỉ đồng bộ phiên outbox khi bật cờ cấu hình

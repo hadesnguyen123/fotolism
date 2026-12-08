@@ -308,7 +308,7 @@ export default function PaymentScreen() {
             } catch {
                 // Tiếp tục polling ngầm
             }
-        }, 1200)
+        }, 2500)
 
         return () => {
             isMounted = false

@@ -193,7 +193,7 @@ export const AdminScreen: React.FC = () => {
         window.addEventListener('offline', handleOffline)
 
         checkConnectivity()
-        const timer = setInterval(checkConnectivity, 8000)
+        const timer = setInterval(checkConnectivity, 60_000)
 
         return () => {
             window.removeEventListener('online', handleOnline)

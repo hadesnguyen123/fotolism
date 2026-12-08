@@ -2,7 +2,7 @@
   "name": "fotolism-desktop",
   "productName": "fotolism",
   "private": true,
-  "version": "0.1.17",
+  "version": "0.1.18",
   "description": "AI-Powered Photobooth Software",
   "type": "module",
   "author": "fotolism team",
