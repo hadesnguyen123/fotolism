@@ -1,4 +1,4 @@
-import { useRef, useEffect, forwardRef, useImperativeHandle } from 'react'
+import { useRef, useState, useEffect, forwardRef, useImperativeHandle } from 'react'
 import {
     getFaceLandmarker,
     extractFaceData,
@@ -115,6 +115,41 @@ export const BeautyCameraView = forwardRef<
         const textureRef = useRef<WebGLTexture | null>(null)
         const animIdRef = useRef<number | null>(null)
         const renderDirectRef = useRef<(() => boolean) | null>(null)
+        const [mjpegNonce, setMjpegNonce] = useState<number>(() => Date.now())
+        const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+        const activeMjpegSrc = mjpegUrl
+            ? `${mjpegUrl}${mjpegUrl.includes('?') ? '&' : '?'}client=capture&t=${mjpegNonce}`
+            : ''
+
+        // Đóng socket MJPEG dứt điểm khi unmount và tự nối lại nếu stream bị treo không có frame
+        useEffect(() => {
+            const img = imgRef.current
+            if (!mjpegUrl) {
+                if (img) {
+                    img.removeAttribute('src')
+                    img.src = ''
+                }
+                return
+            }
+
+            const watchdog = setInterval(() => {
+                if (img && img.naturalWidth === 0) {
+                    setMjpegNonce(Date.now())
+                }
+            }, 1800)
+
+            return () => {
+                clearInterval(watchdog)
+                if (retryTimerRef.current) {
+                    clearTimeout(retryTimerRef.current)
+                    retryTimerRef.current = null
+                }
+                if (img) {
+                    img.removeAttribute('src')
+                    img.src = ''
+                }
+            }
+        }, [mjpegUrl])
 
         const detectedFacesRef = useRef<FaceDetectionData[]>([])
         const lastDetectTimeRef = useRef<number>(0)
@@ -535,20 +570,24 @@ export const BeautyCameraView = forwardRef<
                     gl.uniform4fv(uFaceEyes, eyesData)
                 }
 
-                // Nạp khung hình video/image vào WebGL Texture
-                gl.bindTexture(gl.TEXTURE_2D, textureRef.current)
-                gl.texImage2D(
-                    gl.TEXTURE_2D,
-                    0,
-                    gl.RGBA,
-                    gl.RGBA,
-                    gl.UNSIGNED_BYTE,
-                    mediaSource
-                )
+                // Nạp khung hình video/image vào WebGL Texture (bảo vệ try/catch tránh lỗi frame làm chết vòng renderLoop)
+                try {
+                    gl.bindTexture(gl.TEXTURE_2D, textureRef.current)
+                    gl.texImage2D(
+                        gl.TEXTURE_2D,
+                        0,
+                        gl.RGBA,
+                        gl.RGBA,
+                        gl.UNSIGNED_BYTE,
+                        mediaSource
+                    )
 
-                // Render Shader Quad
-                gl.drawArrays(gl.TRIANGLES, 0, 6)
-                return true
+                    // Render Shader Quad
+                    gl.drawArrays(gl.TRIANGLES, 0, 6)
+                    return true
+                } catch {
+                    return false
+                }
             }
 
             renderDirectRef.current = doRender
@@ -692,10 +731,10 @@ export const BeautyCameraView = forwardRef<
                 />
 
                 {/* Nguồn MJPEG Canon EDSDK Live View (ngầm) */}
-                {mjpegUrl && (
+                {mjpegUrl && activeMjpegSrc && (
                     <img
                         ref={imgRef}
-                        src={mjpegUrl}
+                        src={activeMjpegSrc}
                         alt="Canon EDSDK LiveView Source"
                         crossOrigin="anonymous"
                         style={{
@@ -709,11 +748,14 @@ export const BeautyCameraView = forwardRef<
                             zIndex: -999,
                         }}
                         onError={(_e) => {
-                            setTimeout(() => {
-                                if (imgRef.current && mjpegUrl) {
-                                    imgRef.current.src = `${mjpegUrl}?retry=${Date.now()}`
+                            if (retryTimerRef.current) {
+                                clearTimeout(retryTimerRef.current)
+                            }
+                            retryTimerRef.current = setTimeout(() => {
+                                if (mjpegUrl) {
+                                    setMjpegNonce(Date.now())
                                 }
-                            }, 1200)
+                            }, 900)
                         }}
                     />
                 )}

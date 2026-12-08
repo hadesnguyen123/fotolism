@@ -123,7 +123,7 @@ namespace FotolismCanonDaemon {
         private static DateTime LastFpsCalculation = DateTime.Now;
 
         // Observability & Diagnostics
-        private const string DAEMON_VERSION = "2.3";
+        private const string DAEMON_VERSION = "2.4";
         private static long TotalCapturesCount = 0;
         private static long FailedCapturesCount = 0;
         private static long TotalCaptureLatencyMs = 0;
@@ -139,6 +139,11 @@ namespace FotolismCanonDaemon {
         private static uint CachedBattery = 0;
         private static DateTime LastTelemetryRefresh = DateTime.MinValue;
         private static volatile bool WakeRequested = false;
+        private static DateTime LastEvfSuccessTime = DateTime.MinValue;
+        private static DateTime LastEvfReenableAttempt = DateTime.MinValue;
+        private static int ConsecutiveEvfNotReadyCount = 0;
+        private static readonly object LiveViewRoleLock = new object();
+        private static readonly Dictionary<string, HttpListenerResponse> ActiveLiveViewByRole = new Dictionary<string, HttpListenerResponse>();
 
         /// <summary>
         /// Ghi nhật ký có cấu trúc JSON ra console và lưu đệm 60 bản ghi gần nhất phục vụ endpoint /diagnostics.
@@ -349,11 +354,30 @@ namespace FotolismCanonDaemon {
         }
 
         /// <summary>
+        /// Bật lại chế độ xuất Live View (EVF) về PC trên luồng STA khi máy vừa kết nối, thức dậy hoặc bị tắt EVF.
+        /// </summary>
+        static uint EnsureEvfOutputPc(IntPtr cam) {
+            if (cam == IntPtr.Zero) return 0xFFFFFFFF;
+            uint dev = kEdsEvfOutputDevice_PC;
+            uint err = EdsSetPropertyData(cam, kEdsPropID_Evf_OutputDevice, 0, sizeof(uint), ref dev);
+            if (err == 0x00000081) {
+                EdsGetEvent();
+                Thread.Sleep(80);
+                err = EdsSetPropertyData(cam, kEdsPropID_Evf_OutputDevice, 0, sizeof(uint), ref dev);
+            }
+            return err;
+        }
+
+        /// <summary>
         /// Giải phóng session EDSDK hiện tại và chuyển máy trạng thái về RECOVERING để luồng chính tự kết nối lại.
         /// </summary>
         static void TriggerCameraReset(string reason) {
             Log("WARN", "CAMERA_RESET", "Triggering session reset: " + reason);
             CurrentState = CameraState.RECOVERING;
+            lock (FrameLock) {
+                LatestEvfFrame = null;
+            }
+            ConsecutiveEvfNotReadyCount = 0;
             if (CameraRef != IntPtr.Zero) {
                 try { EdsCloseSession(CameraRef); } catch {}
                 try { EdsRelease(CameraRef); } catch {}
@@ -392,11 +416,15 @@ namespace FotolismCanonDaemon {
 
                 // Anti-sleep keepalive & deferred /wake command: execute strictly on Main STA Thread
                 if (CurrentState != CameraState.DISCONNECTED && CameraRef != IntPtr.Zero && (WakeRequested || (DateTime.Now - lastKeepAlive).TotalSeconds > 15)) {
+                    bool wasWake = WakeRequested;
                     WakeRequested = false;
                     uint extErr = EdsSendCommand(CameraRef, kEdsCameraCommand_ExtendShutDownTimer, 0);
                     if (extErr == 0x00000061 || extErr == 0x00002003) {
                         Log("WARN", "KEEPALIVE_INVALID_HANDLE", "ExtendShutDownTimer returned invalid handle (0x" + extErr.ToString("X8") + "). Triggering reconnect.");
                         TriggerCameraReset("KeepAlive invalid handle");
+                    } else if (wasWake && LastEvfSuccessTime != DateTime.MinValue && (DateTime.Now - LastEvfSuccessTime).TotalSeconds > 1.5) {
+                        uint wakeEvfErr = EnsureEvfOutputPc(CameraRef);
+                        Log("INFO", "WAKE_EVF_REASSERT", string.Format("Re-asserted EVF PC output on /wake (0x{0:X8})", wakeEvfErr));
                     }
                     lastKeepAlive = DateTime.Now;
                 }
@@ -586,6 +614,8 @@ namespace FotolismCanonDaemon {
             if (timedOut) {
                 TriggerCameraReset("Capture transfer timeout");
             } else {
+                LastEvfSuccessTime = DateTime.Now;
+                ConsecutiveEvfNotReadyCount = 0;
                 CurrentState = CameraState.READY;
             }
             job.DoneEvent.Set();
@@ -642,11 +672,12 @@ namespace FotolismCanonDaemon {
                         StateHandlerRef = new EdsCameraStateEventHandler(HandleStateEvent);
                         EdsSetCameraStateEventHandler(cam, kEdsStateEvent_All, StateHandlerRef, IntPtr.Zero);
 
-                        uint dev = kEdsEvfOutputDevice_PC;
-                        EdsSetPropertyData(cam, kEdsPropID_Evf_OutputDevice, 0, sizeof(uint), ref dev);
+                        uint evfInitErr = EnsureEvfOutputPc(cam);
+                        LastEvfSuccessTime = DateTime.Now;
+                        ConsecutiveEvfNotReadyCount = 0;
 
                         CurrentState = CameraState.READY;
-                        Log("INFO", "CAMERA_CONNECTED", "Canon EOS R100 session initialized and EVF PC mode enabled");
+                        Log("INFO", "CAMERA_CONNECTED", string.Format("Canon EOS R100 session initialized and EVF PC mode enabled (0x{0:X8})", evfInitErr));
                     } else {
                         EdsRelease(cam);
                         HandleDisconnect(ref backoffMs, "EdsOpenSession failed: 0x" + openErr.ToString("X8"));
@@ -662,6 +693,10 @@ namespace FotolismCanonDaemon {
 
         static void HandleDisconnect(ref int backoffMs, string reason) {
             CurrentState = CameraState.DISCONNECTED;
+            lock (FrameLock) {
+                LatestEvfFrame = null;
+            }
+            ConsecutiveEvfNotReadyCount = 0;
             if (CameraRef != IntPtr.Zero) {
                 try { EdsCloseSession(CameraRef); } catch {}
                 try { EdsRelease(CameraRef); } catch {}
@@ -697,7 +732,21 @@ namespace FotolismCanonDaemon {
                             lock (FrameLock) {
                                 LatestEvfFrame = buf;
                             }
+                            LastEvfSuccessTime = DateTime.Now;
+                            ConsecutiveEvfNotReadyCount = 0;
                             EvfFrameCountInSec++;
+                        }
+                    } else if (dlErr == 0x0000A102) {
+                        ConsecutiveEvfNotReadyCount++;
+                        if (ConsecutiveEvfNotReadyCount >= 15 && (DateTime.Now - LastEvfReenableAttempt).TotalSeconds >= 2.0) {
+                            LastEvfReenableAttempt = DateTime.Now;
+                            uint evfSetErr = EnsureEvfOutputPc(CameraRef);
+                            EdsSendCommand(CameraRef, kEdsCameraCommand_ExtendShutDownTimer, 0);
+                            Log("WARN", "EVF_REENABLE", string.Format("EVF returned 0x0000A102 x{0}; re-asserted Evf_OutputDevice=PC (err=0x{1:X8})", ConsecutiveEvfNotReadyCount, evfSetErr));
+                        }
+                        if (LastEvfSuccessTime != DateTime.MinValue && (DateTime.Now - LastEvfSuccessTime).TotalSeconds >= 8.0 && ConsecutiveEvfNotReadyCount >= 60) {
+                            Log("WARN", "EVF_STALLED_RESET", "EVF stalled > 8s (0x0000A102). Triggering session reset.");
+                            TriggerCameraReset("EVF stalled 0x0000A102");
                         }
                     } else if (dlErr == 0x000000A2 || dlErr == 0x00000080 || dlErr == 0x00000006 || dlErr == 0x00000061 || dlErr == 0x00002003) {
                         Log("WARN", "EVF_DISCONNECT", string.Format("EDSDK Error 0x{0:X8} during EVF download. Triggering reconnect.", dlErr));
@@ -822,6 +871,20 @@ namespace FotolismCanonDaemon {
                 }
 
                 if (path == "/liveview") {
+                    string rawClientRole = (ctx.Request.QueryString["client"] ?? "default").ToLowerInvariant();
+                    string roleKey = (rawClientRole == "overhead") ? "overhead" : "kiosk";
+                    HttpListenerResponse staleResponse = null;
+                    lock (LiveViewRoleLock) {
+                        if (ActiveLiveViewByRole.TryGetValue(roleKey, out staleResponse)) {
+                            ActiveLiveViewByRole[roleKey] = ctx.Response;
+                        } else {
+                            ActiveLiveViewByRole.Add(roleKey, ctx.Response);
+                        }
+                    }
+                    if (staleResponse != null) {
+                        try { staleResponse.Abort(); } catch { }
+                    }
+
                     Interlocked.Increment(ref ActiveLiveViewClients);
                     ctx.Response.ContentType = "multipart/x-mixed-replace; boundary=--myboundary";
                     var output = ctx.Response.OutputStream;
@@ -839,6 +902,13 @@ namespace FotolismCanonDaemon {
                         }
                     } catch { }
                     finally {
+                        lock (LiveViewRoleLock) {
+                            HttpListenerResponse currentReg;
+                            if (ActiveLiveViewByRole.TryGetValue(roleKey, out currentReg) && object.ReferenceEquals(currentReg, ctx.Response)) {
+                                ActiveLiveViewByRole.Remove(roleKey);
+                            }
+                        }
+                        try { ctx.Response.Close(); } catch { }
                         Interlocked.Decrement(ref ActiveLiveViewClients);
                     }
                     return;

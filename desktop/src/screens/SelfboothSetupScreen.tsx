@@ -27,8 +27,15 @@ export default function SelfboothSetupScreen() {
     } = useAppStore()
 
     const videoRef = useRef<HTMLVideoElement>(null)
+    const canonImgRef = useRef<HTMLImageElement | null>(null)
     const [stream, setStream] = useState<MediaStream | null>(null)
     const [isCanonLive, setIsCanonLive] = useState(false)
+    const [streamNonce, setStreamNonce] = useState<number>(() => Date.now())
+    const [isLeaving, setIsLeaving] = useState(false)
+    const canonStreamSrc =
+        isCanonLive && CANON_DAEMON_BASE_URL && !isLeaving
+            ? `${CANON_DAEMON_BASE_URL}/liveview?client=setup&t=${streamNonce}`
+            : ''
 
     const activeFilter =
         SELFBOOTH_FILTERS.find((f) => f.id === selectedFilter?.id) ||
@@ -97,6 +104,28 @@ export default function SelfboothSetupScreen() {
         }
     }, [])
 
+    // Đóng kết nối MJPEG /liveview ngay khi unmount để tránh rò rỉ socket trong Chromium qua nhiều phiên
+    useEffect(() => {
+        if (!isCanonLive || !CANON_DAEMON_BASE_URL) return
+        const img = canonImgRef.current
+        fetch(`${CANON_DAEMON_BASE_URL}/wake`).catch(() => {})
+
+        const watchdog = setInterval(() => {
+            if (img && img.naturalWidth === 0) {
+                fetch(`${CANON_DAEMON_BASE_URL}/wake`).catch(() => {})
+                setStreamNonce(Date.now())
+            }
+        }, 1800)
+
+        return () => {
+            clearInterval(watchdog)
+            if (img) {
+                img.removeAttribute('src')
+                img.src = ''
+            }
+        }
+    }, [isCanonLive])
+
     function handleChooseFilter(filter: ColorFilterItem) {
         selectFilter(filter)
     }
@@ -104,6 +133,11 @@ export default function SelfboothSetupScreen() {
     function handleStartCapture() {
         if (stream) {
             stream.getTracks().forEach((t) => t.stop())
+        }
+        setIsLeaving(true)
+        if (canonImgRef.current) {
+            canonImgRef.current.removeAttribute('src')
+            canonImgRef.current.src = ''
         }
         const layouts = ALL_LAYOUTS[4]
         if (layouts && layouts[0]) {
@@ -198,9 +232,18 @@ export default function SelfboothSetupScreen() {
                     <div className="preview-video-container-3-2">
                         {isCanonLive && CANON_DAEMON_BASE_URL ? (
                             <img
-                                src={`${CANON_DAEMON_BASE_URL}/liveview`}
+                                ref={canonImgRef}
+                                src={canonStreamSrc || undefined}
+                                crossOrigin="anonymous"
                                 alt="Live View"
                                 className="preview-video-element"
+                                onError={() => {
+                                    setTimeout(() => {
+                                        if (CANON_DAEMON_BASE_URL) {
+                                            setStreamNonce(Date.now())
+                                        }
+                                    }, 800)
+                                }}
                                 style={{
                                     filter:
                                         activeFilter.cssFilter !== 'none'

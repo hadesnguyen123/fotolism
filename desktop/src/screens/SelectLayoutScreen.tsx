@@ -99,7 +99,7 @@ export default function SelectLayoutScreen() {
         if (eventConfig.paymentRequiredForPhotobooth) {
             setScreen('confirm')
         } else {
-            setScreen('capture-guide')
+            setScreen('capture')
         }
     }
 

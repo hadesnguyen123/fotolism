@@ -301,8 +301,10 @@ export default function PaymentScreen() {
                     setTimeout(() => {
                         if (eventConfig.captureMode !== 'selfbooth') {
                             clearPhotoboothSessionTimer()
+                            setScreen('capture')
+                        } else {
+                            setScreen('capture-guide')
                         }
-                        setScreen('capture-guide')
                     }, 1500)
                 }
             } catch {
@@ -348,8 +350,10 @@ export default function PaymentScreen() {
             setTimeout(() => {
                 if (eventConfig.captureMode !== 'selfbooth') {
                     clearPhotoboothSessionTimer()
+                    setScreen('capture')
+                } else {
+                    setScreen('capture-guide')
                 }
-                setScreen('capture-guide')
             }, 1500)
         } else {
             setStaffPinError(true)
@@ -369,8 +373,10 @@ export default function PaymentScreen() {
         setTimeout(() => {
             if (eventConfig.captureMode !== 'selfbooth') {
                 clearPhotoboothSessionTimer()
+                setScreen('capture')
+            } else {
+                setScreen('capture-guide')
             }
-            setScreen('capture-guide')
         }, 1000)
     }
 

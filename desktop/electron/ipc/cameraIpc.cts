@@ -25,7 +25,7 @@ import {
 } from './common.cjs'
 
 let canonDaemonProc: ChildProcess | null = null
-const EXPECTED_CANON_DAEMON_VERSION = '2.3'
+const EXPECTED_CANON_DAEMON_VERSION = '2.4'
 
 /**
  * Truy vấn trạng thái Canon EDSDK Daemon qua /status (kèm kiểm tra phiên bản daemon).

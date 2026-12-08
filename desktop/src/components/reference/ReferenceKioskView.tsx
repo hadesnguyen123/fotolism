@@ -1724,7 +1724,24 @@ export default function ReferenceKioskView(props: ReferenceProps) {
             </div>
 
             <div className="bottom-bar-adaptive" data-node-id="0:92">
-              <div style={{ width: 220, height: 120, flexShrink: 0 }} aria-hidden="true" />
+              <button
+                type="button"
+                className="nav-pill-btn interactive-btn"
+                onClick={() => setScreen('select-layout')}
+                aria-label="Quay lại chọn layout"
+                data-node-id="0:93"
+              >
+                <div className="nav-pill-oval" data-node-id="0:94">
+                  <img alt="" src={`${REFERENCE_ASSET_BASE}c_ellipse2.svg`} />
+                </div>
+                <span
+                  className="nav-pill-label"
+                  style={{ color: '#653125' }}
+                  data-node-id="0:95"
+                >
+                  quay lại
+                </span>
+              </button>
 
               <div
                 className="brush-border-soft-brown"

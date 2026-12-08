@@ -30,6 +30,7 @@ import {
 } from '../components/BeautyCameraView'
 import { CaptureAspectGuide } from '../components/capture/CaptureAspectGuide'
 import { LiveSlotsDock } from '../components/capture/LiveSlotsDock'
+import { PhotoboothCaptureGuideModal } from '../components/capture/PhotoboothCaptureGuideModal'
 import { BouncingStarLoadingModal } from '../components/BouncingStarLoadingModal'
 import { cropImageToAspect } from '../lib/canvasCompositor'
 import { Camera, Palette, Loader2, Clock, Grid3x3, Sun } from 'lucide-react'
@@ -103,8 +104,8 @@ export default function CaptureScreen() {
         rosyTone,
         glowClarity,
         getBeautyFilterCss,
-        photoboothSessionEndTime,
         startPhotoboothSessionTimer,
+        clearPhotoboothSessionTimer,
     } = useAppStore()
 
     const videoRef = useRef<HTMLVideoElement | null>(null)
@@ -116,11 +117,40 @@ export default function CaptureScreen() {
     const totalShots = selectedLayout.photosCount || 4
     const isSelfboothMode = eventConfig.captureMode === 'selfbooth'
 
-    useEffect(() => {
-        if (!isSelfboothMode && !photoboothSessionEndTime) {
+    // Popup hướng dẫn trước khi chụp cho Photobooth (chưa chạy đồng hồ 03:30 khi popup đang mở)
+    const [showCaptureGuide, setShowCaptureGuide] = useState<boolean>(
+        () => eventConfig.captureMode !== 'selfbooth'
+    )
+
+    const handleDismissCaptureGuide = useCallback(() => {
+        setShowCaptureGuide(false)
+        if (!isSelfboothMode) {
             startPhotoboothSessionTimer()
         }
-    }, [isSelfboothMode, photoboothSessionEndTime, startPhotoboothSessionTimer])
+    }, [isSelfboothMode, startPhotoboothSessionTimer])
+
+    useEffect(() => {
+        if (isSelfboothMode) return
+        if (showCaptureGuide) {
+            clearPhotoboothSessionTimer()
+            return
+        }
+        if (!useAppStore.getState().photoboothSessionEndTime) {
+            startPhotoboothSessionTimer()
+        }
+    }, [
+        isSelfboothMode,
+        showCaptureGuide,
+        clearPhotoboothSessionTimer,
+        startPhotoboothSessionTimer,
+    ])
+
+    useEffect(() => {
+        if (isSelfboothMode) return
+        return () => {
+            useAppStore.getState().clearPhotoboothSessionTimer()
+        }
+    }, [isSelfboothMode])
 
     // Đảm bảo AI nhận diện khuôn mặt (MediaPipe) và làm mịn da (WebGL) luôn bật trên Live View
     useEffect(() => {
@@ -572,17 +602,11 @@ export default function CaptureScreen() {
 
     const finishSelfboothRef = useRef<() => void>(() => {})
 
-    // Tự động kích hoạt phiên Selfbooth (theo gói 5p/7p/10p) hoặc đồng hồ Photobooth (cố định 3p30s)
+    // Tự động kích hoạt phiên Selfbooth (theo gói 5p/7p/10p)
     useEffect(() => {
         if (isSelfboothMode) {
             setIsSelfboothRunning(true)
             setIsSessionActive(true)
-        } else {
-            const state = useAppStore.getState()
-            state.startPhotoboothSessionTimer()
-            return () => {
-                useAppStore.getState().clearPhotoboothSessionTimer()
-            }
         }
     }, [isSelfboothMode])
 
@@ -1826,7 +1850,7 @@ export default function CaptureScreen() {
                 values={{ capturedPhotos: slots.map(photo => photo?.compositedPath || photo?.enhancedPath || photo?.rawPath || null), countdownSetting: countdownSeconds, activeCountdown: isCapturingShot ? currentCountdown : null, isFlashing: showFlash, isProcessing: isAiProcessingBeforeTheme, remainingDeletes: Math.max(0, 2 - totalDeletedPhotos) }}
                 changes={{ countdownSetting: (value) => { if (!isSessionActive && !slots.some(Boolean)) setCountdownSeconds(Number(value)); } }}
                 onCapture={(index) => {
-                    if (isCapturingShot || isFlashCoolingDown || isAiProcessingBeforeTheme) return;
+                    if (showCaptureGuide || isCapturingShot || isFlashCoolingDown || isAiProcessingBeforeTheme) return;
                     if (index !== undefined) {
                         if (slots[index]) handleDeleteSlot(index);
                         else setRetakeSlotIndex(index);
@@ -1884,6 +1908,11 @@ export default function CaptureScreen() {
                                         />
                 </> : null}
             />
+            {showCaptureGuide && (
+                <PhotoboothCaptureGuideModal
+                    onStart={handleDismissCaptureGuide}
+                />
+            )}
             {aiProcessingModal}
         </>
     )

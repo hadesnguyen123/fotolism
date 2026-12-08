@@ -5,7 +5,7 @@
  * Phụ thuộc: react, Canon Daemon HTTP endpoint (8899).
  */
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { CANON_DAEMON_BASE_URL } from '../lib/constants'
 import './OverheadScreen.css'
 
@@ -13,6 +13,22 @@ export default function OverheadScreen() {
     const [cameraState, setCameraState] = useState<string>('CONNECTING')
     const [fps, setFps] = useState<number>(0)
     const [streamError, setStreamError] = useState<boolean>(false)
+    const streamImgRef = useRef<HTMLImageElement | null>(null)
+    const [streamUrl, setStreamUrl] = useState<string>(() =>
+        CANON_DAEMON_BASE_URL
+            ? `${CANON_DAEMON_BASE_URL}/liveview?client=overhead&t=${Date.now()}`
+            : ''
+    )
+
+    useEffect(() => {
+        const img = streamImgRef.current
+        return () => {
+            if (img) {
+                img.removeAttribute('src')
+                img.src = ''
+            }
+        }
+    }, [])
 
     useEffect(() => {
         if (!CANON_DAEMON_BASE_URL) {
@@ -51,12 +67,19 @@ export default function OverheadScreen() {
             {/* Live View MJPEG Stream */}
             {!streamError &&
             cameraState !== 'DISCONNECTED' &&
-            CANON_DAEMON_BASE_URL ? (
+            CANON_DAEMON_BASE_URL &&
+            streamUrl ? (
                 <img
-                    src={`${CANON_DAEMON_BASE_URL}/liveview`}
+                    ref={streamImgRef}
+                    src={streamUrl}
                     alt="Overhead Live View"
                     className="overhead-stream"
-                    onError={() => setStreamError(true)}
+                    onError={() => {
+                        setStreamError(true)
+                        setStreamUrl(
+                            `${CANON_DAEMON_BASE_URL}/liveview?client=overhead&t=${Date.now()}`
+                        )
+                    }}
                 />
             ) : (
                 <div className="overhead-placeholder">

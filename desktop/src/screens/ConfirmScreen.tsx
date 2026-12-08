@@ -245,7 +245,11 @@ export default function ConfirmScreen() {
         if (eventConfig.paymentRequiredForPhotobooth) {
             setScreen('payment')
         } else {
-            setScreen('capture-guide')
+            setScreen(
+                eventConfig.captureMode !== 'selfbooth'
+                    ? 'capture'
+                    : 'capture-guide'
+            )
         }
     }
 
@@ -415,6 +419,11 @@ export default function ConfirmScreen() {
             <ConnectedReferenceView
                 screen="confirm-info"
                 onNavigate={(target) => {
+                    if (target === 'select-layout') {
+                        setStoreAppliedCoupons(appliedCoupons)
+                        setScreen('select-layout')
+                        return
+                    }
                     if (target === 'payment') handleProceed()
                 }}
                 values={{ printCount: copies, promoCode: couponInput, appliedDiscount: discountAmount, promoFeedback: promoFeedbackText, finalTotal: finalAmount }}

@@ -141,9 +141,9 @@ export default function CaptureGuideScreen() {
               {
                   num: '04',
                   icon: 'camera',
-                  title: 'Đứng giữa màn hình & nhìn vào camera',
-                  desc: 'Mời bạn đứng vào giữa màn hình và nhìn thẳng vào camera trước mặt.',
-                  tag: 'Giữa khung • Nhìn camera',
+                  title: 'Nhấn nút chụp trên màn hình',
+                  desc: 'Ngoài Remote cầm tay, bạn có thể chạm nút chụp trên màn hình để bắt đầu chụp.',
+                  tag: 'Chạm để chụp',
               },
           ]
         : [
@@ -171,9 +171,9 @@ export default function CaptureGuideScreen() {
               {
                   num: '04',
                   icon: 'camera',
-                  title: 'Đứng giữa màn hình & nhìn vào camera',
-                  desc: 'Mời bạn đứng vào giữa màn hình và nhìn thẳng vào camera trước mặt.',
-                  tag: 'Giữa khung • Nhìn camera',
+                  title: 'Nhấn nút chụp trên màn hình',
+                  desc: 'Chạm vào nút "Bắt đầu chụp" trên màn hình để bắt đầu chụp từng tấm.',
+                  tag: 'Chạm để chụp',
               },
           ]
 
